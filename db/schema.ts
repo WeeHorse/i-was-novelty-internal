@@ -1,0 +1,19 @@
+import { sqliteTable, text, integer, primaryKey } from 'drizzle-orm/sqlite-core';
+export const stars = sqliteTable('stars', {
+  track: text('track').notNull(),
+  member: text('member').notNull(),
+  name: text('name').notNull(),
+  created: integer('created').notNull(),
+}, t => [primaryKey({ columns: [t.track,t.member] })]);
+export const comments = sqliteTable('comments', {
+  id: text('id').primaryKey(),
+  track: text('track').notNull(),
+  member: text('member').notNull(),
+  name: text('name').notNull(),
+  body: text('body').notNull(),
+  created: integer('created').notNull(),
+});
+export const placements = sqliteTable('placements', {
+  track: text('track').primaryKey(),
+  panel: text('panel').notNull(),
+});
