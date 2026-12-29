@@ -17,3 +17,7 @@ export const placements = sqliteTable('placements', {
   track: text('track').primaryKey(),
   panel: text('panel').notNull(),
 });
+export const shortlist = sqliteTable('shortlist', {
+  id: text('id').primaryKey(),
+  tracks: text('tracks').notNull(),
+});

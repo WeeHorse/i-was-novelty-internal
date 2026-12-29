@@ -26,16 +26,17 @@ async function member(req:Request) {
 }
 async function snapshot(m:{name:string,key:string}){
  const db=env.DB!;
- const [stars,comments,placements]=await db.batch([
+ const [stars,comments,placements,shortlist]=await db.batch([
   db.prepare('select track,name,member,created from stars order by created'),
   db.prepare('select id,track,name,member,body,created from comments order by created'),
-  db.prepare('select track,panel from placements')
+  db.prepare('select track,panel from placements'),
+  db.prepare("select tracks from shortlist where id='shared'")
  ]);
  return {name:m.name,member:m.key,playlists:[
    {id:'album',title:'2025',url:'https://soundcloud.com/i-was-novelty/sets/2025-the-album'},
    {id:'demos',title:'Demos 2026',url:env.DEMOS_PLAYLIST},
    {id:'singles',title:'Singles',url:'https://soundcloud.com/i-was-novelty/sets/singles'}
- ],stars:stars.results,comments:comments.results,placements:placements.results};
+ ],stars:stars.results,comments:comments.results,placements:placements.results,shortlist:JSON.parse(String((shortlist.results[0] as {tracks?:string}|undefined)?.tracks ?? '[]')),curator:m.key==='ben'};
 }
 export async function GET(req:Request) {
  const m=await member(req);if(!m)return json({error:'Enter your name and band password.'},401);
@@ -56,6 +57,13 @@ export async function POST(req:Request) {
  }
  if(body.action==='logout')return json({ok:true},200,{'set-cookie':'room_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict'});
  const m=await member(req);if(!m)return json({error:'Please enter the room again.'},401);
+ if(body.action==='shortlist'){
+  if(m.key!=='ben')return json({error:'Only Ben can edit the shortlist.'},403);
+  const tracks=body.tracks;
+  if(!Array.isArray(tracks)||tracks.length>10||new Set(tracks).size!==tracks.length||tracks.some(t=>typeof t!=='string'||!/^[a-zA-Z0-9:_-]{1,120}$/.test(t)))return json({error:'The shortlist must contain up to 10 distinct tracks.'},400);
+  await env.DB.prepare("insert into shortlist (id,tracks) values ('shared',?) on conflict(id) do update set tracks=excluded.tracks").bind(JSON.stringify(tracks)).run();
+  return json(await snapshot(m));
+ }
  const track=typeof body.track==='string'?body.track:'';
  if(!/^[a-zA-Z0-9:_-]{1,120}$/.test(track))return json({error:'Invalid track.'},400);
  const db=env.DB;
