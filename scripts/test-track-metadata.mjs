@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {readTracks,refreshTrack} from '../lib/track-metadata.ts';
+const p={id:'demos',title:'Demos 2026',url:'https://soundcloud.com/i-was-novelty/sets/demos-2026'};
+const source=Array.from({length:30},(_,i)=>({id:1000+i,...(i===0?{title:'24 - Demo'}:{})}));
+let tracks=readTracks(p,source);
+assert.equal(tracks[17].title,'97 Stolen Factoids - Demo');
+assert.equal(tracks[29].title,'76 Leap demo');
+assert.equal(tracks[17].id,'1017');
+assert.equal(tracks[17].index,17);
+assert.equal(readTracks(p,source.slice(0,29))[17].title,'Track 18');
+assert.equal(readTracks(p,[{id:1000,title:'Changed'},...source.slice(1)])[17].title,'Track 18');
+assert.equal(readTracks({...p,url:'https://soundcloud.com/other/sets/demos'},source)[17].title,'Track 18');
+assert.equal(readTracks(p,source.map(s=>({id:s.id})))[17].title,'Track 18');
+const updated=refreshTrack(tracks,17,{title:'Live title',duration:12345});
+assert.deepEqual(updated[17],{...tracks[17],title:'Live title',ms:12345});
+assert.equal(updated[16],tracks[16]);
+assert.equal(readTracks(p,source.map((s,i)=>i===17?{...s,title:'New actual title'}:s))[17].title,'New actual title');
+console.log('Track metadata tests passed.');
