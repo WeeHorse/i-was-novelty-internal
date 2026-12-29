@@ -21,3 +21,8 @@ export const shortlist = sqliteTable('shortlist', {
   id: text('id').primaryKey(),
   tracks: text('tracks').notNull(),
 });
+export const boardLayout = sqliteTable('board_layout', {
+  id: text('id').primaryKey(),
+  layout: text('layout').notNull(),
+  revision: integer('revision').notNull(),
+});

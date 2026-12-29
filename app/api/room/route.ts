@@ -1,4 +1,5 @@
 import {env} from 'cloudflare:workers';
+import {validBoard} from '../../../lib/board';
 export const dynamic = 'force-dynamic';
 const encoder = new TextEncoder();
 const json = (body: unknown,status=200,extra: Record<string,string>={}) => Response.json(body,{status,headers:{'cache-control':'no-store',...extra}});
@@ -26,13 +27,15 @@ async function member(req:Request) {
 }
 async function snapshot(m:{name:string,key:string}){
  const db=env.DB!;
- const [stars,comments,placements,shortlist]=await db.batch([
+ const [stars,comments,placements,shortlist,board]=await db.batch([
   db.prepare('select track,name,member,created from stars order by created'),
   db.prepare('select id,track,name,member,body,created from comments order by created'),
   db.prepare('select track,panel from placements'),
-  db.prepare("select tracks from shortlist where id='shared'")
+  db.prepare("select tracks from shortlist where id='shared'"),
+  db.prepare("select layout,revision from board_layout where id='shared'")
  ]);
- return {name:m.name,member:m.key,playlists:[
+ const layoutRow=board.results[0] as {layout:string,revision:number}|undefined;
+ return {name:m.name,member:m.key,board:layoutRow?JSON.parse(layoutRow.layout):null,boardRevision:layoutRow?.revision??0,playlists:[
    {id:'album',title:'2025',url:'https://soundcloud.com/i-was-novelty/sets/2025-the-album'},
    {id:'demos',title:'Demos 2026',url:env.DEMOS_PLAYLIST},
    {id:'singles',title:'Singles',url:'https://soundcloud.com/i-was-novelty/sets/singles'}
@@ -57,13 +60,18 @@ export async function POST(req:Request) {
  }
  if(body.action==='logout')return json({ok:true},200,{'set-cookie':'room_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict'});
  const m=await member(req);if(!m)return json({error:'Please enter the room again.'},401);
- if(body.action==='shortlist'){
-  if(m.key!=='ben')return json({error:'Only Ben can edit the shortlist.'},403);
-  const tracks=body.tracks;
-  if(!Array.isArray(tracks)||tracks.length>10||new Set(tracks).size!==tracks.length||tracks.some(t=>typeof t!=='string'||!/^[a-zA-Z0-9:_-]{1,120}$/.test(t)))return json({error:'The shortlist must contain up to 10 distinct tracks.'},400);
-  await env.DB.prepare("insert into shortlist (id,tracks) values ('shared',?) on conflict(id) do update set tracks=excluded.tracks").bind(JSON.stringify(tracks)).run();
+ if(body.action==='board'){
+  if(m.key!=='ben')return json({error:'Only Ben can edit the board.'},403);
+  const layout=body.layout,revision=body.revision;
+  if(!validBoard(layout)||!Number.isSafeInteger(revision)||revision<0)return json({error:'Invalid board. Tracks must be unique and the shortlist can contain at most 10.'},400);
+  const serialized=JSON.stringify(layout);
+  const update=revision===0
+    ?await env.DB.prepare("insert into board_layout (id,layout,revision) values ('shared',?,1) on conflict(id) do nothing").bind(serialized).run()
+    :await env.DB.prepare("update board_layout set layout=?,revision=revision+1 where id='shared' and revision=?").bind(serialized,revision).run();
+  if(update.meta.changes!==1)return json({error:'The board changed in another session. Refresh and try again.'},409);
   return json(await snapshot(m));
  }
+ if(body.action==='shortlist'||body.action==='place')return json({error:'Refresh to use the new board controls.'},409);
  const track=typeof body.track==='string'?body.track:'';
  if(!/^[a-zA-Z0-9:_-]{1,120}$/.test(track))return json({error:'Invalid track.'},400);
  const db=env.DB;
@@ -77,9 +85,6 @@ export async function POST(req:Request) {
   await db.prepare('insert into comments (id,track,member,name,body,created) values (?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(),track,m.key,m.name,comment,Date.now()).run();
  }else if(body.action==='deleteComment'){
   await db.prepare('delete from comments where id=? and track=? and member=?').bind(String(body.id),track,m.key).run();
- }else if(body.action==='place'){
-  if(!['blue','orange'].includes(body.panel))return json({error:'Invalid panel.'},400);
-  await db.prepare('insert into placements (track,panel) values (?,?) on conflict(track) do update set panel=excluded.panel').bind(track,body.panel).run();
  }else return json({error:'Unknown action.'},400);
  return json(await snapshot(m));
 }

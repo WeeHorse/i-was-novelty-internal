@@ -1,6 +1,6 @@
 # I Was Novelty — Listening Room
 
-A band listening board using SoundCloud's official widget. Playback remains on SoundCloud; reactions, comments and Blue/Orange moves are stored in D1. Shortlist is manually curated by Ben (case-insensitive name), independent of stars, with up to 10 tracks in a custom order. All members can view it; the server authorizes shortlist changes only for the name Ben. Album tracks keep their playlist order; remaining tracks are initially split between Blue and Orange. Each track can receive one star per (case-insensitive) member name. Shared-password access is intentionally lightweight, not individual identity verification.
+A band listening board using SoundCloud's official widget. Playback remains on SoundCloud; reactions, comments and Blue/Orange moves are stored in D1. The board is manually curated by Ben (case-insensitive name), independent of stars. Every track occupies one section, can be moved to any other section, and can be reordered within its section. Shortlist is limited to 10. All members see the same layout; the server authorizes layout changes only for the name Ben. Existing shortlist and placements become the initial board; new tracks append to default sections. Initially, album tracks use playlist order and remaining tracks are split between Blue and Orange. Each track can receive one star per (case-insensitive) member name. Shared-password access is intentionally lightweight, not individual identity verification.
 
 ## Configuration
 
