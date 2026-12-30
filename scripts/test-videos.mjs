@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {parseVideoLink,embedUrl,initialVideo} from '../lib/videos.ts';
+assert.equal(initialVideo.id,'youtube:hELsyo1XXJs');
+assert.equal(parseVideoLink('https://youtu.be/hELsyo1XXJs?t=30').id,initialVideo.id);
+assert.equal(parseVideoLink('https://www.youtube.com/shorts/hELsyo1XXJs').id,initialVideo.id);
+assert.equal(embedUrl(initialVideo),'https://www.youtube-nocookie.com/embed/hELsyo1XXJs?autoplay=1&playsinline=1&rel=0');
+const reel=parseVideoLink('https://www.instagram.com/reel/ABcd_123/?igsh=abc');
+assert.equal(reel.id,'instagram:ABcd_123');
+assert.equal(embedUrl(reel),'https://www.instagram.com/reel/ABcd_123/embed/');
+assert.equal(parseVideoLink('https://youtube.com.evil.test/watch?v=hELsyo1XXJs'),null);
+assert.equal(parseVideoLink('javascript:alert(1)'),null);
+assert.equal(embedUrl({...initialVideo,url:'https://evil.test'}),'');
+console.log('PASS: video URL parsing, deduplication, canonical embeds');

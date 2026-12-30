@@ -6,7 +6,8 @@ const snapshots:Record<string,{path:string,titles:string[]}>={
  demos:{path:'/i-was-novelty/sets/demos-2026',titles:['24 - Demo','36 Complex - Demo','41 Appreciation - Demo','64 Consciousness - Demo','66 - Demo','72 Got to go - Demo','75 The things we haven’t got - Demo','79 Soldier - Demo','81 Aftermath - Demo','82 - Demo','85 Hush - Demo','89 Triggered Bigots - Demo','91 Solace - Demo','92 Informatic - Demo','93 Spirit Machine - Demo','94 Dead internet - Demo','96 Endlessly - Demo','97 Stolen Factoids - Demo','98 Goodbye cruel web - Demo','03 Nerve','04 What’s left','05 Fiber','07 At rainbows end','34 Stay away','11 Got no one to be','59 Theatre','74','14 Sorrow','08 1133 Chasing ghosts','76 Leap demo']},
  singles:{path:'/i-was-novelty/sets/singles',titles:['70 Economy','43 Marketing','84 Poets']},
 };
-export type Track={id:string,title:string,ms:number,index:number,source:string};
+import type {Video} from './videos';
+export type Track={id:string,title:string,ms:number,index:number,source:string,video?:Video};
 export type Playlist={id:string,title:string,url:string};
 type Sound={id?:string|number;urn?:string;title?:string;duration?:number;track?:{title?:string;duration?:number}};
 export const soundTitle=(s:Sound|undefined):string=>[s?.title,s?.track?.title].find(t=>typeof t==='string'&&t.trim()&&!/^Track\s+\d+$/i.test(t.trim()))?.trim()||'';

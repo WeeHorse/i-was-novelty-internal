@@ -26,3 +26,10 @@ export const boardLayout = sqliteTable('board_layout', {
   layout: text('layout').notNull(),
   revision: integer('revision').notNull(),
 });
+export const videos = sqliteTable('videos', {
+  id: text('id').primaryKey(),
+  provider: text('provider').notNull(),
+  url: text('url').notNull(),
+  title: text('title').notNull(),
+  created: integer('created').notNull(),
+});

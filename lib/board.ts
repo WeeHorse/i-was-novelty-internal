@@ -16,9 +16,10 @@ export function normalizeBoard(tracks:{id:string,source:string}[],saved:Board|nu
  const add=(id:string,section:Section)=>{if(!seen.has(id)){board[section].push(id);seen.add(id)}};
  if(saved){for(const k of sections)for(const id of saved[k])add(id,k)}
  else for(const id of legacyShort.slice(0,10))add(id,'short');
- const other=tracks.filter(t=>t.source!=='album');
+ const other=tracks.filter(t=>t.source!=='album'&&t.source!=='video');
  const defaultSection=(t:{id:string,source:string}):Section=>{
   if(t.source==='album')return 'album';
+  if(t.source==='video')return 'orange';
   const legacy=legacyPlaces.find(p=>p.track===t.id)?.panel;
   if(legacy==='blue'||legacy==='orange')return legacy;
   return other.findIndex(x=>x.id===t.id)<Math.ceil(other.length/2)?'blue':'orange';

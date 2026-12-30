@@ -1,5 +1,6 @@
 import {env} from 'cloudflare:workers';
 import {validBoard} from '../../../lib/board';
+import {initialVideo,parseVideoLink,type VideoLink} from '../../../lib/videos';
 export const dynamic = 'force-dynamic';
 const encoder = new TextEncoder();
 const json = (body: unknown,status=200,extra: Record<string,string>={}) => Response.json(body,{status,headers:{'cache-control':'no-store',...extra}});
@@ -25,21 +26,40 @@ async function member(req:Request) {
   return {name,key:name.trim().toLocaleLowerCase('en')};
  }catch{return null;}
 }
+async function videoTitle(link:VideoLink):Promise<string>{
+ if(link.provider==='youtube'){
+  try{
+   const res=await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent(link.url),{signal:AbortSignal.timeout(2500)});
+   if(res.ok){const data=await res.json() as {title?:unknown};if(typeof data.title==='string'&&data.title.trim())return data.title.trim().slice(0,200);}
+  }catch{}
+ }
+ return (link.provider==='youtube'?'YouTube video':'Instagram video')+' · '+link.id.split(':')[1];
+}
+async function seedInitialVideo(){
+ const db=env.DB!;
+ const existing=await db.prepare('select id from videos where id=?').bind(initialVideo.id).first();
+ if(!existing){
+  const title=await videoTitle(initialVideo);
+  await db.prepare('insert into videos(id,provider,url,title,created) values(?,?,?,?,?) on conflict(id) do nothing').bind(initialVideo.id,initialVideo.provider,initialVideo.url,title,0).run();
+ }
+}
 async function snapshot(m:{name:string,key:string}){
  const db=env.DB!;
- const [stars,comments,placements,shortlist,board]=await db.batch([
+ await seedInitialVideo();
+ const [stars,comments,placements,shortlist,board,videos]=await db.batch([
   db.prepare('select track,name,member,created from stars order by created'),
   db.prepare('select id,track,name,member,body,created from comments order by created'),
   db.prepare('select track,panel from placements'),
   db.prepare("select tracks from shortlist where id='shared'"),
-  db.prepare("select layout,revision from board_layout where id='shared'")
+  db.prepare("select layout,revision from board_layout where id='shared'"),
+  db.prepare("select id,provider,url,title from videos order by created,id")
  ]);
  const layoutRow=board.results[0] as {layout:string,revision:number}|undefined;
  return {name:m.name,member:m.key,board:layoutRow?JSON.parse(layoutRow.layout):null,boardRevision:layoutRow?.revision??0,playlists:[
    {id:'album',title:'2025',url:'https://soundcloud.com/i-was-novelty/sets/2025-the-album'},
    {id:'demos',title:'Demos 2026',url:env.DEMOS_PLAYLIST},
    {id:'singles',title:'Singles',url:'https://soundcloud.com/i-was-novelty/sets/singles'}
- ],stars:stars.results,comments:comments.results,placements:placements.results,shortlist:JSON.parse(String((shortlist.results[0] as {tracks?:string}|undefined)?.tracks ?? '[]')),curator:m.key==='ben'};
+ ],videos:videos.results,stars:stars.results,comments:comments.results,placements:placements.results,shortlist:JSON.parse(String((shortlist.results[0] as {tracks?:string}|undefined)?.tracks ?? '[]')),curator:m.key==='ben'};
 }
 export async function GET(req:Request) {
  const m=await member(req);if(!m)return json({error:'Enter your name and band password.'},401);
@@ -60,6 +80,24 @@ export async function POST(req:Request) {
  }
  if(body.action==='logout')return json({ok:true},200,{'set-cookie':'room_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict'});
  const m=await member(req);if(!m)return json({error:'Please enter the room again.'},401);
+ if(body.action==='addVideo'||body.action==='renameVideo'){
+  if(m.key!=='ben')return json({error:'Only Ben can manage videos.'},403);
+  const title=typeof body.title==='string'?body.title.trim():'';
+  if(title.length>200)return json({error:'Use a title of up to 200 characters.'},400);
+  if(body.action==='addVideo'){
+   const video=parseVideoLink(body.url);
+   if(!video)return json({error:'Enter a valid YouTube or Instagram video URL.'},400);
+   const count=await env.DB.prepare('select count(*) as count from videos').first<{count:number}>();
+   if((count?.count??0)>=120)return json({error:'The video list is full.'},400);
+   const result=await env.DB.prepare('insert into videos(id,provider,url,title,created) values(?,?,?,?,?) on conflict(id) do nothing').bind(video.id,video.provider,video.url,title||await videoTitle(video),Date.now()).run();
+   if(result.meta.changes!==1)return json({error:'This video is already in the room.'},409);
+  }else{
+   if(!title)return json({error:'Enter a title.'},400);
+   const result=await env.DB.prepare('update videos set title=? where id=?').bind(title,String(body.track)).run();
+   if(result.meta.changes!==1)return json({error:'Video not found.'},404);
+  }
+  return json(await snapshot(m));
+ }
  if(body.action==='board'){
   if(m.key!=='ben')return json({error:'Only Ben can edit the board.'},403);
   const layout=body.layout,revision=body.revision;
