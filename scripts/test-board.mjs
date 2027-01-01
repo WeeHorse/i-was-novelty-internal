@@ -4,7 +4,8 @@ import {build} from 'esbuild';
 import {Miniflare} from 'miniflare';
 
 const helpers=await build({entryPoints:['lib/board.ts'],bundle:true,format:'esm',write:false});
-const {normalizeBoard,moveTrack,validBoard,sectionOf}=await import('data:text/javascript;base64,'+Buffer.from(helpers.outputFiles[0].text).toString('base64'));
+const {normalizeBoard,moveTrack,validBoard,sectionOf,boardDisplayOrder}=await import('data:text/javascript;base64,'+Buffer.from(helpers.outputFiles[0].text).toString('base64'));
+assert.deepEqual(boardDisplayOrder,['short','notes','blue','orange','purple','album']);
 const catalog=[{id:'a',source:'album'},{id:'b',source:'album'},{id:'c',source:'demos'},{id:'d',source:'demos'}];
 const legacy=normalizeBoard(catalog,null,['a'],[{track:'c',panel:'orange'}]);
 assert.deepEqual(legacy,{short:['a'],album:['b'],blue:[],orange:['c','d'],purple:[],notes:[]});

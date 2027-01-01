@@ -1,5 +1,7 @@
 export const sections = ['short','album','blue','orange','purple','notes'] as const;
 export type Section = typeof sections[number];
+// Presentation order only; the persisted section keys are unchanged.
+export const boardDisplayOrder: readonly Section[] = ['short','notes','blue','orange','purple','album'];
 export type Board = Record<Section,string[]>;
 export const sectionNames: Record<Section,string> = {short:'Shortlist',album:'2025',blue:'Blue',orange:'Orange',purple:'Purple',notes:'Notes'};
 export const emptyBoard = ():Board => ({short:[],album:[],blue:[],orange:[],purple:[],notes:[]});
