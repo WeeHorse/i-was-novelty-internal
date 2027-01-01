@@ -3,7 +3,7 @@ export type Section = typeof sections[number];
 // Presentation order only; the persisted section keys are unchanged.
 export const boardDisplayOrder: readonly Section[] = ['short','notes','blue','orange','purple','album'];
 export type Board = Record<Section,string[]>;
-export const sectionNames: Record<Section,string> = {short:'Shortlist',album:'2025',blue:'Blue',orange:'Orange',purple:'Purple',notes:'Notes'};
+export const sectionNames: Record<Section,string> = {short:'Shortlist',album:'2025',blue:'Blue',orange:'Divina comedia',purple:'Dead internet',notes:'Notes'};
 export const emptyBoard = ():Board => ({short:[],album:[],blue:[],orange:[],purple:[],notes:[]});
 export function validBoard(value:unknown):value is Board {
  if(!value||typeof value!=='object'||Array.isArray(value))return false;
