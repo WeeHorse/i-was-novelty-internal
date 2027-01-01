@@ -33,3 +33,11 @@ export const videos = sqliteTable('videos', {
   title: text('title').notNull(),
   created: integer('created').notNull(),
 });
+
+export const audioTracks = sqliteTable('audio_tracks', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  bytes: integer('bytes').notNull(),
+  section: text('section').notNull(),
+  created: integer('created').notNull(),
+});

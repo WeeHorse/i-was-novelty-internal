@@ -2,30 +2,7 @@ import {env} from 'cloudflare:workers';
 import {validBoard} from '../../../lib/board';
 import {initialVideo,parseVideoLink,type VideoLink} from '../../../lib/videos';
 export const dynamic = 'force-dynamic';
-const encoder = new TextEncoder();
-const json = (body: unknown,status=200,extra: Record<string,string>={}) => Response.json(body,{status,headers:{'cache-control':'no-store',...extra}});
-const hex=(bytes:ArrayBuffer)=>Array.from(new Uint8Array(bytes), x=>x.toString(16).padStart(2,'0')).join('');
-async function sign(value:string) {
- const key=await crypto.subtle.importKey('raw',encoder.encode(env.BAND_PASSWORD!),{name:'HMAC',hash:'SHA-256'},false,['sign']);
- return hex(await crypto.subtle.sign('HMAC',key,encoder.encode(value)));
-}
-function safeEqual(a:string,b:string) {
- if(a.length!==b.length)return false;
- let delta=0; for(let i=0;i<a.length;i++)delta|=a.charCodeAt(i)^b.charCodeAt(i); return delta===0;
-}
-async function member(req:Request) {
- if(!env.BAND_PASSWORD)return null;
- const cookie=req.headers.get('cookie')?.match(/(?:^|;\s*)room_session=([^;]+)/)?.[1];
- if(!cookie)return null;
- const split=cookie.lastIndexOf('.');
- const payload=cookie.slice(0,split),signature=cookie.slice(split+1);
- if(!payload||!signature||!safeEqual(await sign(payload),signature))return null;
- try{
-  const {name,exp}=JSON.parse(decodeURIComponent(payload));
-  if(typeof name!=='string'||exp<Date.now())return null;
-  return {name,key:name.trim().toLocaleLowerCase('en')};
- }catch{return null;}
-}
+import {json,sign,safeEqual,member} from '../../../lib/room-auth';
 async function videoTitle(link:VideoLink):Promise<string>{
  if(link.provider==='youtube'){
   try{
@@ -46,20 +23,21 @@ async function seedInitialVideo(){
 async function snapshot(m:{name:string,key:string}){
  const db=env.DB!;
  await seedInitialVideo();
- const [stars,comments,placements,shortlist,board,videos]=await db.batch([
+ const [stars,comments,placements,shortlist,board,videos,audio]=await db.batch([
   db.prepare('select track,name,member,created from stars order by created'),
   db.prepare('select id,track,name,member,body,created from comments order by created'),
   db.prepare('select track,panel from placements'),
   db.prepare("select tracks from shortlist where id='shared'"),
   db.prepare("select layout,revision from board_layout where id='shared'"),
-  db.prepare("select id,provider,url,title from videos order by created,id")
+  db.prepare("select id,provider,url,title from videos order by created,id"),
+  db.prepare("select id,title,bytes,section from audio_tracks order by created,id")
  ]);
  const layoutRow=board.results[0] as {layout:string,revision:number}|undefined;
  return {name:m.name,member:m.key,board:layoutRow?JSON.parse(layoutRow.layout):null,boardRevision:layoutRow?.revision??0,playlists:[
    {id:'album',title:'2025',url:'https://soundcloud.com/i-was-novelty/sets/2025-the-album'},
    {id:'demos',title:'Demos 2026',url:env.DEMOS_PLAYLIST},
    {id:'singles',title:'Singles',url:'https://soundcloud.com/i-was-novelty/sets/singles'}
- ],videos:videos.results,stars:stars.results,comments:comments.results,placements:placements.results,shortlist:JSON.parse(String((shortlist.results[0] as {tracks?:string}|undefined)?.tracks ?? '[]')),curator:m.key==='ben'};
+ ],videos:videos.results,audio:audio.results,uploadPasswordRequired:!!env.UPLOAD_PASSWORD,stars:stars.results,comments:comments.results,placements:placements.results,shortlist:JSON.parse(String((shortlist.results[0] as {tracks?:string}|undefined)?.tracks ?? '[]')),curator:m.key==='ben'};
 }
 export async function GET(req:Request) {
  const m=await member(req);if(!m)return json({error:'Enter your name and band password.'},401);

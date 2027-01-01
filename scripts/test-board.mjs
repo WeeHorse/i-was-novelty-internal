@@ -7,10 +7,13 @@ const helpers=await build({entryPoints:['lib/board.ts'],bundle:true,format:'esm'
 const {normalizeBoard,moveTrack,validBoard,sectionOf}=await import('data:text/javascript;base64,'+Buffer.from(helpers.outputFiles[0].text).toString('base64'));
 const catalog=[{id:'a',source:'album'},{id:'b',source:'album'},{id:'c',source:'demos'},{id:'d',source:'demos'}];
 const legacy=normalizeBoard(catalog,null,['a'],[{track:'c',panel:'orange'}]);
-assert.deepEqual(legacy,{short:['a'],album:['b'],blue:[],orange:['c','d']});
+assert.deepEqual(legacy,{short:['a'],album:['b'],blue:[],orange:['c','d'],purple:[],notes:[]});
 assert.equal(sectionOf(legacy,'a'),'short');
 const moved=moveTrack(legacy,'a','blue');
-assert.deepEqual(moved,{short:[],album:['b'],blue:['a'],orange:['c','d']});
+assert.deepEqual(moved,{short:[],album:['b'],blue:['a'],orange:['c','d'],purple:[],notes:[]});
+assert.deepEqual(normalizeBoard(catalog,{short:['a'],album:['b'],blue:['c'],orange:['d']}),{short:['a'],album:['b'],blue:['c'],orange:['d'],purple:[],notes:[]});
+assert.equal(sectionOf(normalizeBoard([...catalog,{id:'audio:example',source:'audio',section:'notes'}],moved),'audio:example'),'notes');
+assert.equal(sectionOf(moveTrack(moved,'a','purple'),'a'),'purple');
 const reordered=moveTrack(moved,'d','orange',0);
 assert.deepEqual(reordered.orange,['d','c']);
 assert.deepEqual(normalizeBoard([...catalog,{id:'e',source:'album'}],reordered).album,['b','e']);
@@ -20,8 +23,8 @@ assert.equal(validBoard({...moved,short:['a']}),false);
 assert.equal(validBoard(reordered),true);
 console.log('PASS: initial layout, old shortlist/placements, moving, ordering, new/unavailable tracks, unique membership and capacity');
 
-const worker=await build({stdin:{contents:"import {GET,POST} from './app/api/room/route';export default {fetch:r=>r.method==='POST'?POST(r):GET(r)};",resolveDir:process.cwd()},bundle:true,write:false,platform:'neutral',format:'esm',external:['cloudflare:workers']});
-const mf=new Miniflare({modules:true,script:worker.outputFiles[0].text,compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],bindings:{BAND_PASSWORD:'test-only-password',DEMOS_PLAYLIST:'https://example.test/demos'},d1Databases:{DB:'test-db'}});
+const worker=await build({stdin:{contents:"import {GET,POST} from './app/api/room/route';import * as audio from './app/api/audio/route';export default {fetch:r=>new URL(r.url).pathname==='/api/audio'?(r.method==='POST'?audio.POST(r):r.method==='HEAD'?audio.HEAD(r):audio.GET(r)):(r.method==='POST'?POST(r):GET(r))};",resolveDir:process.cwd()},bundle:true,write:false,platform:'neutral',format:'esm',external:['cloudflare:workers']});
+const mf=new Miniflare({modules:true,script:worker.outputFiles[0].text,compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],bindings:{BAND_PASSWORD:'test-only-password',UPLOAD_PASSWORD:'test-upload-password',DEMOS_PLAYLIST:'https://example.test/demos'},d1Databases:{DB:'test-db'},r2Buckets:{BUCKET:'test-bucket'}});
 try{
  const db=await mf.getD1Database('DB');
  for(const file of (await fs.readdir('drizzle')).filter(f=>f.endsWith('.sql')).sort())for(const stmt of (await fs.readFile('drizzle/'+file,'utf8')).split('--> statement-breakpoint'))if(stmt.trim())await db.prepare(stmt.trim()).run();
@@ -35,6 +38,21 @@ try{
  assert.equal((await call()).status,401);
  const ben=await call({action:'login',name:'Ben',password:'test-only-password'}), member=await call({action:'login',name:'Member',password:'test-only-password'});
  assert.equal(ben.status,200);assert.equal(member.status,200);
+ const fixture=new Uint8Array([0x49,0x44,0x33,4,0,0,0,0,0,0,1,2,3,4,5,6]);
+ const upload=(cookie,password='test-upload-password',body=fixture)=>mf.dispatchFetch('http://room.test/api/audio?title=Private+demo&section=notes',{method:'POST',headers:{cookie,origin:'http://room.test','content-type':'audio/mpeg','x-upload-password':password},body});
+ assert.equal((await upload(member.cookie)).status,403);
+ assert.equal((await upload(ben.cookie,'wrong')).status,403);
+ assert.equal((await upload(ben.cookie,'test-upload-password',new Uint8Array([1,2,3,4]))).status,415);
+ const result=await upload(ben.cookie);assert.equal(result.status,201);const track=await result.json();assert.equal(track.section,'notes');
+ const media='http://room.test/api/audio?id='+encodeURIComponent(track.id);
+ assert.equal((await mf.dispatchFetch(media)).status,401);
+ const full=await mf.dispatchFetch(media,{headers:{cookie:member.cookie}});assert.equal(full.status,200);assert.deepEqual(new Uint8Array(await full.arrayBuffer()),fixture);
+ const partial=await mf.dispatchFetch(media,{headers:{cookie:member.cookie,range:'bytes=10-13'}});assert.equal(partial.status,206);assert.equal(partial.headers.get('content-range'),'bytes 10-13/16');assert.deepEqual(new Uint8Array(await partial.arrayBuffer()),fixture.slice(10,14));
+ const invalid=await mf.dispatchFetch(media,{headers:{cookie:member.cookie,range:'bytes=50-'}});assert.equal(invalid.status,416);
+ const suffix=await mf.dispatchFetch(media,{headers:{cookie:member.cookie,range:'bytes=-3'}});assert.equal(suffix.status,206);assert.deepEqual(new Uint8Array(await suffix.arrayBuffer()),fixture.slice(-3));
+ const head=await mf.dispatchFetch(media,{method:'HEAD',headers:{cookie:member.cookie}});assert.equal(head.headers.get('content-length'),'16');
+ const uploaded=(await call(undefined,member.cookie)).data.audio;assert.equal(uploaded[0].id,track.id);assert.equal(uploaded[0].title,'Private demo');
+ console.log('PASS: password-protected upload, MP3 validation, private R2 bytes, HTTP range seeking, shared catalog, new sections');
  const snapshot=await call(undefined,ben.cookie);assert.deepEqual(snapshot.data.shortlist,['a']);assert.equal(snapshot.data.board,null);
  assert.equal(snapshot.data.videos[0].id,'youtube:hELsyo1XXJs');
  const video={action:'addVideo',url:'https://youtu.be/ABCDEFGHIJK',title:'Test video'};

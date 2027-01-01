@@ -7,7 +7,8 @@ const snapshots:Record<string,{path:string,titles:string[]}>={
  singles:{path:'/i-was-novelty/sets/singles',titles:['70 Economy','43 Marketing','84 Poets']},
 };
 import type {Video} from './videos';
-export type Track={id:string,title:string,ms:number,index:number,source:string,video?:Video};
+import type {AudioTrack} from './audio';
+export type Track={id:string,title:string,ms:number,index:number,source:string,video?:Video;audio?:AudioTrack;section?:string};
 export type Playlist={id:string,title:string,url:string};
 type Sound={id?:string|number;urn?:string;title?:string;duration?:number;track?:{title?:string;duration?:number}};
 export const soundTitle=(s:Sound|undefined):string=>[s?.title,s?.track?.title].find(t=>typeof t==='string'&&t.trim()&&!/^Track\s+\d+$/i.test(t.trim()))?.trim()||'';
